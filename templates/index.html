@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📈 Stock Market Predictor (LSTM)</title>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            min-height: 100vh;
+            color: white;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            background: linear-gradient(to right, #f7971e, #ffd200);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #aaa;
+            margin-bottom: 40px;
+            font-size: 1rem;
+        }
+
+        .search-box {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+
+        input {
+            padding: 14px 20px;
+            font-size: 1.1rem;
+            border-radius: 10px;
+            border: 2px solid #ffd200;
+            background: rgba(255,255,255,0.1);
+            color: white;
+            width: 280px;
+            outline: none;
+            text-transform: uppercase;
+        }
+
+        input::placeholder { color: #999; text-transform: none; }
+
+        button {
+            padding: 14px 30px;
+            font-size: 1rem;
+            border-radius: 10px;
+            border: none;
+            background: linear-gradient(135deg, #f7971e, #ffd200);
+            color: #1a1a2e;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        button:hover { transform: scale(1.05); }
+        button:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+        .examples {
+            text-align: center;
+            color: #bbb;
+            margin-bottom: 30px;
+            font-size: 0.9rem;
+        }
+
+        .examples span {
+            background: rgba(255,255,255,0.1);
+            padding: 4px 12px;
+            border-radius: 20px;
+            margin: 4px;
+            cursor: pointer;
+            display: inline-block;
+            transition: background 0.2s;
+        }
+
+        .examples span:hover { background: rgba(247, 151, 30, 0.4); }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 40px;
+            font-size: 1.2rem;
+            color: #ffd200;
+        }
+
+        .spinner {
+            border: 4px solid rgba(255,255,255,0.1);
+            border-top: 4px solid #ffd200;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .results { display: none; }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,210,0,0.3);
+            border-radius: 14px;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .stat-label { color: #aaa; font-size: 0.85rem; margin-bottom: 8px; }
+        .stat-value { font-size: 1.8rem; font-weight: bold; color: #ffd200; }
+        .stat-sub { color: #888; font-size: 0.8rem; margin-top: 4px; }
+
+        .graph-container {
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 10px;
+            margin-bottom: 24px;
+        }
+
+        .info-box {
+            background: rgba(0,200,100,0.1);
+            border: 1px solid rgba(0,200,100,0.3);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 20px;
+            font-size: 0.9rem;
+            color: #aaffcc;
+        }
+
+        .error-box {
+            background: rgba(255,50,50,0.1);
+            border: 1px solid rgba(255,50,50,0.4);
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            color: #ff9999;
+            display: none;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>📈 Stock Market Predictor</h1>
+    <p class="subtitle">Powered by LSTM Deep Learning Model</p>
+
+    <div class="search-box">
+        <input type="text" id="tickerInput" placeholder="Enter ticker (e.g. AAPL)" maxlength="10" />
+        <button id="predictBtn" onclick="runPrediction()">🔮 Predict</button>
+    </div>
+
+    <div class="examples">
+        Try: 
+        <span onclick="setTicker('AAPL')">AAPL</span>
+        <span onclick="setTicker('TSLA')">TSLA</span>
+        <span onclick="setTicker('GOOGL')">GOOGL</span>
+        <span onclick="setTicker('MSFT')">MSFT</span>
+        <span onclick="setTicker('AMZN')">AMZN</span>
+        <span onclick="setTicker('RELIANCE.NS')">RELIANCE.NS</span>
+        <span onclick="setTicker('TCS.NS')">TCS.NS</span>
+    </div>
+
+    <div class="error-box" id="errorBox"></div>
+
+    <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <div id="loadingText">Downloading stock data...</div>
+        <p style="color:#888; font-size:0.85rem; margin-top:10px;">Training LSTM model... This takes 1-3 minutes ☕</p>
+    </div>
+
+    <div class="results" id="results">
+        <div class="info-box" id="infoBox"></div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">📌 Current Price</div>
+                <div class="stat-value" id="currentPrice">-</div>
+                <div class="stat-sub">Latest closing price</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">🔮 Next Day Prediction</div>
+                <div class="stat-value" id="nextPrice">-</div>
+                <div class="stat-sub">LSTM forecast</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">📊 Change</div>
+                <div class="stat-value" id="priceChange">-</div>
+                <div class="stat-sub">Predicted movement</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">📁 Data Points</div>
+                <div class="stat-value" id="dataPoints">-</div>
+                <div class="stat-sub">Training rows used</div>
+            </div>
+        </div>
+
+        <div class="graph-container">
+            <div id="mainGraph" style="height: 480px;"></div>
+        </div>
+
+        <div class="graph-container">
+            <div id="errorGraph" style="height: 320px;"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function setTicker(t) {
+        document.getElementById('tickerInput').value = t;
+    }
+
+    function showError(msg) {
+        const box = document.getElementById('errorBox');
+        box.textContent = '❌ ' + msg;
+        box.style.display = 'block';
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('predictBtn').disabled = false;
+    }
+
+    async function runPrediction() {
+        const ticker = document.getElementById('tickerInput').value.trim().toUpperCase();
+        if (!ticker) { alert('Please enter a stock ticker!'); return; }
+
+        // Reset UI
+        document.getElementById('errorBox').style.display = 'none';
+        document.getElementById('results').style.display = 'none';
+        document.getElementById('loading').style.display = 'block';
+        document.getElementById('predictBtn').disabled = true;
+
+        const messages = [
+            "📥 Downloading 2 years of stock data...",
+            "🧹 Cleaning and scaling data...",
+            "🧠 Building LSTM neural network...",
+            "🚀 Training model (20 epochs)...",
+            "📊 Generating predictions..."
+        ];
+        let msgIdx = 0;
+        const msgEl = document.getElementById('loadingText');
+        const msgInterval = setInterval(() => {
+            if (msgIdx < messages.length - 1) msgIdx++;
+            msgEl.textContent = messages[msgIdx];
+        }, 25000);
+
+        try {
+            const response = await fetch('/predict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ticker })
+            });
+
+            clearInterval(msgInterval);
+            const data = await response.json();
+
+            if (!response.ok) {
+                showError(data.error || 'Unknown error'); return;
+            }
+
+            displayResults(data);
+
+        } catch (err) {
+            clearInterval(msgInterval);
+            showError('Network error. Is the Flask server running?');
+        }
+    }
+
+    function displayResults(data) {
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('results').style.display = 'block';
+        document.getElementById('predictBtn').disabled = false;
+
+        // Info box
+        document.getElementById('infoBox').innerHTML = 
+            `✅ <strong>${data.ticker}</strong> — Data saved to <code>${data.data_file}</code> | 
+             ${data.total_rows} trading days analyzed | 
+             Results saved to <code>data/${data.ticker}_results.json</code>`;
+
+        // Stats
+        const change = data.next_day_prediction - data.current_price;
+        const changePct = ((change / data.current_price) * 100).toFixed(2);
+        const isUp = change >= 0;
+
+        document.getElementById('currentPrice').textContent = `$${data.current_price.toFixed(2)}`;
+        document.getElementById('nextPrice').textContent = `$${data.next_day_prediction.toFixed(2)}`;
+        document.getElementById('priceChange').innerHTML = 
+            `<span style="color:${isUp ? '#00ff88' : '#ff6666'}">${isUp ? '▲' : '▼'} ${Math.abs(changePct)}%</span>`;
+        document.getElementById('dataPoints').textContent = data.total_rows;
+
+        // Main Graph: Actual vs Predicted
+        Plotly.newPlot('mainGraph', [
+            {
+                x: data.dates, y: data.actual,
+                name: 'Actual Price', type: 'scatter', mode: 'lines',
+                line: { color: '#00d4ff', width: 2 }
+            },
+            {
+                x: data.dates, y: data.predicted,
+                name: 'LSTM Predicted', type: 'scatter', mode: 'lines',
+                line: { color: '#ffd200', width: 2, dash: 'dot' }
+            }
+        ], {
+            title: { text: `${data.ticker} — Actual vs LSTM Predicted Price`, font: { color: 'white', size: 16 } },
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { color: 'white' },
+            xaxis: { gridcolor: 'rgba(255,255,255,0.1)', title: 'Date' },
+            yaxis: { gridcolor: 'rgba(255,255,255,0.1)', title: 'Price (USD)' },
+            legend: { bgcolor: 'rgba(0,0,0,0.3)' },
+            margin: { t: 60, b: 60, l: 70, r: 30 }
+        }, { responsive: true });
+
+        // Error Graph
+        const errors = data.actual.map((a, i) => Math.abs(a - data.predicted[i]));
+        Plotly.newPlot('errorGraph', [
+            {
+                x: data.dates, y: errors,
+                type: 'bar', name: 'Prediction Error',
+                marker: { color: errors.map(e => e > 5 ? '#ff6666' : '#00cc77') }
+            }
+        ], {
+            title: { text: 'Prediction Error per Day (|Actual - Predicted|)', font: { color: 'white', size: 14 } },
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { color: 'white' },
+            xaxis: { gridcolor: 'rgba(255,255,255,0.1)' },
+            yaxis: { gridcolor: 'rgba(255,255,255,0.1)', title: 'Error ($)' },
+            margin: { t: 50, b: 60, l: 70, r: 30 }
+        }, { responsive: true });
+    }
+
+    // Allow Enter key
+    document.getElementById('tickerInput').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') runPrediction();
+    });
+</script>
+</body>
+</html>
