@@ -8,6 +8,7 @@ import json
 from sklearn.preprocessing import MinMaxScaler
 from tensorflow.keras.models import Sequential
 from tensorflow.keras.layers import LSTM, Dense, Dropout
+from accuracy import calculate_metrics          # ← NEW (modular, no side effects)
 import warnings
 warnings.filterwarnings('ignore')
 
@@ -113,17 +114,25 @@ def train_and_predict(ticker):
     # 8. Prepare dates for graph
     test_dates = df.index[split + lookback:].tolist()
     test_dates = [str(d)[:10] for d in test_dates]
+
+    # 9. ── NEW: calculate accuracy metrics ──────────────────────────────────
+    actual_list    = actual.flatten().tolist()
+    predicted_list = predictions.flatten().tolist()
+    metrics = calculate_metrics(actual_list, predicted_list)
+    print(f"📐 MAPE: {metrics['mape']}%  |  R²: {metrics['r2']}  |  Grade: {metrics['grade']}")
+    # ────────────────────────────────────────────────────────────────────────
     
-    # 9. Save results to JSON file
+    # 10. Save results to JSON file
     results = {
         "ticker": ticker,
         "dates": test_dates[:len(predictions)],
-        "actual": actual.flatten().tolist(),
-        "predicted": predictions.flatten().tolist(),
+        "actual": actual_list,
+        "predicted": predicted_list,
         "next_day_prediction": round(float(next_price), 2),
         "current_price": round(float(close_prices[-1][0]), 2),
         "data_file": filepath,
-        "total_rows": len(df)
+        "total_rows": len(df),
+        "accuracy": metrics,           # ← NEW key added to results
     }
     
     results_path = f"data/{ticker}_results.json"
